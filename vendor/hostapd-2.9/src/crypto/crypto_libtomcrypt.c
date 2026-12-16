@@ -35,28 +35,6 @@ int md4_vector(size_t num_elem, const u8 *addr[], const size_t *len, u8 *mac)
 }
 
 
-int des_encrypt(const u8 *clear, const u8 *key, u8 *cypher)
-{
-	u8 pkey[8], next, tmp;
-	int i;
-	symmetric_key skey;
-
-	/* Add parity bits to the key */
-	next = 0;
-	for (i = 0; i < 7; i++) {
-		tmp = key[i];
-		pkey[i] = (tmp >> i) | next | 1;
-		next = tmp << (7 - i);
-	}
-	pkey[i] = next | 1;
-
-	des_setup(pkey, 8, 0, &skey);
-	des_ecb_encrypt(clear, cypher, &skey);
-	des_done(&skey);
-	return 0;
-}
-
-
 int md5_vector(size_t num_elem, const u8 *addr[], const size_t *len, u8 *mac)
 {
 	hash_state md;
@@ -308,15 +286,6 @@ struct crypto_cipher * crypto_cipher_init(enum crypto_cipher_alg alg,
 	switch (alg) {
 	case CRYPTO_CIPHER_ALG_AES:
 		idx = find_cipher("aes");
-		break;
-	case CRYPTO_CIPHER_ALG_3DES:
-		idx = find_cipher("3des");
-		break;
-	case CRYPTO_CIPHER_ALG_DES:
-		idx = find_cipher("des");
-		break;
-	case CRYPTO_CIPHER_ALG_RC2:
-		idx = find_cipher("rc2");
 		break;
 	case CRYPTO_CIPHER_ALG_RC4:
 		idx = -1;
@@ -678,9 +647,7 @@ int crypto_global_init(void)
 	if (register_hash(&md4_desc) < 0 ||
 	    register_hash(&md5_desc) < 0 ||
 	    register_hash(&sha1_desc) < 0 ||
-	    register_cipher(&aes_desc) < 0 ||
-	    register_cipher(&des_desc) < 0 ||
-	    register_cipher(&des3_desc) < 0) {
+	    register_cipher(&aes_desc) < 0) {
 		wpa_printf(MSG_ERROR, "TLSv1: Failed to register "
 			   "hash/cipher functions");
 		return -1;

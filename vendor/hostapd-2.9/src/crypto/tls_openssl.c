@@ -1000,15 +1000,11 @@ void * tls_init(const struct tls_config *conf)
 		 * be added here. */
 
 #ifdef PKCS12_FUNCS
-#ifndef OPENSSL_NO_RC2
 		/*
-		 * 40-bit RC2 is commonly used in PKCS#12 files, so enable it.
-		 * This is enabled by PKCS12_PBE_add() in OpenSSL 0.9.8
-		 * versions, but it looks like OpenSSL 1.0.0 does not do that
-		 * anymore.
+		 * Register AES-256-CBC for PKCS#12 files instead of the weak
+		 * 40-bit RC2 cipher.
 		 */
-		EVP_add_cipher(EVP_rc2_40_cbc());
-#endif /* OPENSSL_NO_RC2 */
+		EVP_add_cipher(EVP_aes_256_cbc());
 		PKCS12_PBE_add();
 #endif  /* PKCS12_FUNCS */
 #endif /* < 1.1.0 */
@@ -2920,28 +2916,16 @@ static int tls_set_conn_flags(struct tls_connection *conn, unsigned int flags,
 #endif /* SSL_OP_NO_TICKET */
 
 #ifdef SSL_OP_NO_TLSv1
-	if (flags & TLS_CONN_DISABLE_TLSv1_0)
-		SSL_set_options(ssl, SSL_OP_NO_TLSv1);
-	else
-		SSL_clear_options(ssl, SSL_OP_NO_TLSv1);
+	SSL_set_options(ssl, SSL_OP_NO_TLSv1);
 #endif /* SSL_OP_NO_TLSv1 */
 #ifdef SSL_OP_NO_TLSv1_1
-	if (flags & TLS_CONN_DISABLE_TLSv1_1)
-		SSL_set_options(ssl, SSL_OP_NO_TLSv1_1);
-	else
-		SSL_clear_options(ssl, SSL_OP_NO_TLSv1_1);
+	SSL_set_options(ssl, SSL_OP_NO_TLSv1_1);
 #endif /* SSL_OP_NO_TLSv1_1 */
 #ifdef SSL_OP_NO_TLSv1_2
-	if (flags & TLS_CONN_DISABLE_TLSv1_2)
-		SSL_set_options(ssl, SSL_OP_NO_TLSv1_2);
-	else
-		SSL_clear_options(ssl, SSL_OP_NO_TLSv1_2);
+	SSL_clear_options(ssl, SSL_OP_NO_TLSv1_2);
 #endif /* SSL_OP_NO_TLSv1_2 */
 #ifdef SSL_OP_NO_TLSv1_3
-	if (flags & TLS_CONN_DISABLE_TLSv1_3)
-		SSL_set_options(ssl, SSL_OP_NO_TLSv1_3);
-	else
-		SSL_clear_options(ssl, SSL_OP_NO_TLSv1_3);
+	SSL_clear_options(ssl, SSL_OP_NO_TLSv1_3);
 #endif /* SSL_OP_NO_TLSv1_3 */
 #if OPENSSL_VERSION_NUMBER >= 0x10100000L
 	if (flags & (TLS_CONN_ENABLE_TLSv1_0 |
@@ -2952,10 +2936,10 @@ static int tls_set_conn_flags(struct tls_connection *conn, unsigned int flags,
 		/* Explicit request to enable TLS versions even if needing to
 		 * override systemwide policies. */
 		if (flags & TLS_CONN_ENABLE_TLSv1_0) {
-			version = TLS1_VERSION;
+			version = TLS1_2_VERSION;
 		} else if (flags & TLS_CONN_ENABLE_TLSv1_1) {
 			if (!(flags & TLS_CONN_DISABLE_TLSv1_0))
-				version = TLS1_1_VERSION;
+				version = TLS1_2_VERSION;
 		} else if (flags & TLS_CONN_ENABLE_TLSv1_2) {
 			if (!(flags & (TLS_CONN_DISABLE_TLSv1_0 |
 				       TLS_CONN_DISABLE_TLSv1_1)))
@@ -4946,12 +4930,14 @@ int tls_connection_set_params(void *tls_ctx, struct tls_connection *conn,
 #if OPENSSL_VERSION_NUMBER < 0x10100000L || defined(LIBRESSL_VERSION_NUMBER)
 	if (params->flags & TLS_CONN_EAP_FAST) {
 		wpa_printf(MSG_DEBUG,
-			   "OpenSSL: Use TLSv1_method() for EAP-FAST");
-		if (SSL_set_ssl_method(conn->ssl, TLSv1_method()) != 1) {
+			   "OpenSSL: Use SSLv23_method() for EAP-FAST");
+		if (SSL_set_ssl_method(conn->ssl, SSLv23_method()) != 1) {
 			tls_show_errors(MSG_INFO, __func__,
-					"Failed to set TLSv1_method() for EAP-FAST");
+					"Failed to set SSLv23_method() for EAP-FAST");
 			return -1;
 		}
+		SSL_set_options(conn->ssl, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 |
+				SSL_OP_NO_TLSv1);
 	}
 #endif
 #if OPENSSL_VERSION_NUMBER >= 0x10101000L
@@ -4961,7 +4947,11 @@ int tls_connection_set_params(void *tls_ctx, struct tls_connection *conn,
 		 * refuses to start the handshake with the modified ciphersuite
 		 * list (no TLS v1.3 ciphersuites included) for EAP-FAST. */
 		wpa_printf(MSG_DEBUG, "OpenSSL: Disable TLSv1.3 for EAP-FAST");
-		SSL_set_options(conn->ssl, SSL_OP_NO_TLSv1_3);
+		if (!SSL_set_max_proto_version(conn->ssl, TLS1_2_VERSION)) {
+			tls_show_errors(MSG_INFO, __func__,
+					"Failed to set maximum TLS version for EAP-FAST");
+			return -1;
+		}
 	}
 #endif /* SSL_OP_NO_TLSv1_3 */
 #endif

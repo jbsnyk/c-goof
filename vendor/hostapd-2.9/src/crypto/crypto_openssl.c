@@ -192,69 +192,6 @@ int md4_vector(size_t num_elem, const u8 *addr[], const size_t *len, u8 *mac)
 #endif /* CONFIG_FIPS */
 
 
-int des_encrypt(const u8 *clear, const u8 *key, u8 *cypher)
-{
-	u8 pkey[8], next, tmp;
-	int i;
-	DES_key_schedule ks;
-
-	/* Add parity bits to the key */
-	next = 0;
-	for (i = 0; i < 7; i++) {
-		tmp = key[i];
-		pkey[i] = (tmp >> i) | next | 1;
-		next = tmp << (7 - i);
-	}
-	pkey[i] = next | 1;
-
-	DES_set_key((DES_cblock *) &pkey, &ks);
-	DES_ecb_encrypt((DES_cblock *) clear, (DES_cblock *) cypher, &ks,
-			DES_ENCRYPT);
-	return 0;
-}
-
-
-#ifndef CONFIG_NO_RC4
-int rc4_skip(const u8 *key, size_t keylen, size_t skip,
-	     u8 *data, size_t data_len)
-{
-#ifdef OPENSSL_NO_RC4
-	return -1;
-#else /* OPENSSL_NO_RC4 */
-	EVP_CIPHER_CTX *ctx;
-	int outl;
-	int res = -1;
-	unsigned char skip_buf[16];
-
-	ctx = EVP_CIPHER_CTX_new();
-	if (!ctx ||
-	    !EVP_CIPHER_CTX_set_padding(ctx, 0) ||
-	    !EVP_CipherInit_ex(ctx, EVP_rc4(), NULL, NULL, NULL, 1) ||
-	    !EVP_CIPHER_CTX_set_key_length(ctx, keylen) ||
-	    !EVP_CipherInit_ex(ctx, NULL, NULL, key, NULL, 1))
-		goto out;
-
-	while (skip >= sizeof(skip_buf)) {
-		size_t len = skip;
-		if (len > sizeof(skip_buf))
-			len = sizeof(skip_buf);
-		if (!EVP_CipherUpdate(ctx, skip_buf, &outl, skip_buf, len))
-			goto out;
-		skip -= len;
-	}
-
-	if (EVP_CipherUpdate(ctx, data, &outl, data, data_len))
-		res = 0;
-
-out:
-	if (ctx)
-		EVP_CIPHER_CTX_free(ctx);
-	return res;
-#endif /* OPENSSL_NO_RC4 */
-}
-#endif /* CONFIG_NO_RC4 */
-
-
 #ifndef CONFIG_FIPS
 int md5_vector(size_t num_elem, const u8 *addr[], const size_t *len, u8 *mac)
 {

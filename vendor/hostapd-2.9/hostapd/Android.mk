@@ -653,6 +653,8 @@ HOBJS += src/crypto/crypto_openssl.c
 ifdef NEED_FIPS186_2_PRF
 OBJS += src/crypto/fips_prf_openssl.c
 endif
+CONFIG_INTERNAL_DES=y
+CONFIG_INTERNAL_RC4=y
 NEED_SHA256=y
 NEED_TLS_PRF_SHA256=y
 LIBS += -lcrypto
