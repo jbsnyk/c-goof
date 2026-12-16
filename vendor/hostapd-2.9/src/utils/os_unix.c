@@ -344,12 +344,15 @@ int os_program_init(void)
 	struct __user_cap_header_struct header;
 	struct __user_cap_data_struct cap;
 
-	setgroups(ARRAY_SIZE(groups), groups);
+	if (setgroups(ARRAY_SIZE(groups), groups) < 0 && errno != EPERM)
+		return -1;
 
 	prctl(PR_SET_KEEPCAPS, 1, 0, 0, 0);
 
-	setgid(AID_WIFI);
-	setuid(AID_WIFI);
+	if (setgid(AID_WIFI) < 0 && errno != EPERM)
+		return -1;
+	if (setuid(AID_WIFI) < 0 && errno != EPERM)
+		return -1;
 
 	header.version = _LINUX_CAPABILITY_VERSION;
 	header.pid = 0;
